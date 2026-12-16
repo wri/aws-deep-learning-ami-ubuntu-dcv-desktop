@@ -194,6 +194,7 @@ Delete the CloudFormation stack when no longer needed. **EFS file-systems are NO
 | `User` | Username component for hostname generation |
 | `StackNameSuffix` | Stack name suffix used for hostname generation |
 | `ProjectTagValue` | Override value for `wri:project` resource tag |
+| `OwnerTagValue` | `wri:owner` resource tag (email of the person who uses the desktop). `launch-desktop.py` asks for it, or pass `--owner-tag` |
 | `InstanceRoleName` | *Optional.* Existing IAM role name; leave blank to auto-create |
 | `InstallDesktop` | Install desktop and DCV components (default `true`) |
 | `DesktopFlavor` | Desktop environment to install (default `xfce4`) |

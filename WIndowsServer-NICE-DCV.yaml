@@ -681,7 +681,18 @@ Parameters:
       - "No"
     Default: "Yes"
 
+  ProjectTagValue:
+    Type: String
+    Description: wri:project tag for the instance and its root volume. Stack-level tags don't reach the root volume, so set it here.
+    Default: ""
+  OwnerTagValue:
+    Type: String
+    Description: wri:owner tag (email of the person who uses the desktop) for the instance and its root volume.
+    Default: ""
+
 Conditions:
+  hasProjectTag: !Not [!Equals [!Ref ProjectTagValue, ""]]
+  hasOwnerTag: !Not [!Equals [!Ref OwnerTagValue, ""]]
   displayPublicIP: !Equals [!Ref displayPublicIP, "Yes"]
   useExistingInstanceProfile: !Not [!Equals [!Ref existingInstanceProfileName, ""]]
   createNewInstanceProfile: !Not [!Condition useExistingInstanceProfile]
@@ -1915,6 +1926,8 @@ Resources:
 
           cfn-signal.exe -e %errorlevel% --stack ${AWS::StackId} --resource ec2Instance --region ${AWS::Region}
           </script>
+      # Copies the Tags below (not stack-level tags) to the root volume, so its cost is attributed.
+      PropagateTagsToVolumeOnCreation: true
       Tags:
         - Key: Name
           Value: !Ref ec2Name
@@ -1924,6 +1937,16 @@ Resources:
           Value: !Ref AWS::StackId
         - Key: GitHub
           Value: https://github.com/aws-samples/amazon-ec2-nice-dcv-samples
+        - !If
+          - hasProjectTag
+          - Key: wri:project
+            Value: !Ref ProjectTagValue
+          - !Ref AWS::NoValue
+        - !If
+          - hasOwnerTag
+          - Key: wri:owner
+            Value: !Ref OwnerTagValue
+          - !Ref AWS::NoValue
 
   elasticIP:
     Condition: useElasticIP
