@@ -63,6 +63,13 @@ Parameters:
       (Optional) Override value for wri:project tag. Leave blank to use StackNameSuffix.
     Type: String
     Default: ''
+
+  OwnerTagValue:
+    Description: >-
+      wri:owner tag (email of the person who uses the desktop) for the instance, its volumes
+      and network interface. Stack-level tags don't reach volumes, so set it here.
+    Type: String
+    Default: ''
   
   User:
     Description: >-
@@ -344,6 +351,10 @@ Conditions:
   UseProjectTagValue: !Not
     - !Equals
       - !Ref ProjectTagValue
+      - ''
+  UseOwnerTagValue: !Not
+    - !Equals
+      - !Ref OwnerTagValue
       - ''
   EfsEnabled: !Equals
     - !Ref EnableEFS
@@ -764,16 +775,31 @@ Resources:
             Tags:
               - Key: wri:project
                 Value: !If [UseProjectTagValue, !Ref ProjectTagValue, !Ref StackNameSuffix]
+              - !If
+                - UseOwnerTagValue
+                - Key: wri:owner
+                  Value: !Ref OwnerTagValue
+                - !Ref AWS::NoValue
           - ResourceType: volume
             Tags:
               - Key: wri:project
                 Value: !If [UseProjectTagValue, !Ref ProjectTagValue, !Ref StackNameSuffix]
+              - !If
+                - UseOwnerTagValue
+                - Key: wri:owner
+                  Value: !Ref OwnerTagValue
+                - !Ref AWS::NoValue
               - Key: Name
                 Value: !Sub '${AWS::StackName}- system drive'
           - ResourceType: network-interface
             Tags:
               - Key: wri:project
                 Value: !If [UseProjectTagValue, !Ref ProjectTagValue, !Ref StackNameSuffix]
+              - !If
+                - UseOwnerTagValue
+                - Key: wri:owner
+                  Value: !Ref OwnerTagValue
+                - !Ref AWS::NoValue
         NetworkInterfaces: 
         - AssociatePublicIpAddress: !Ref DesktopHasPublicIpAddress
           DeviceIndex: "0"
@@ -822,16 +848,31 @@ Resources:
             Tags:
               - Key: wri:project
                 Value: !If [UseProjectTagValue, !Ref ProjectTagValue, !Ref StackNameSuffix]
+              - !If
+                - UseOwnerTagValue
+                - Key: wri:owner
+                  Value: !Ref OwnerTagValue
+                - !Ref AWS::NoValue
           - ResourceType: volume
             Tags:
               - Key: wri:project
                 Value: !If [UseProjectTagValue, !Ref ProjectTagValue, !Ref StackNameSuffix]
+              - !If
+                - UseOwnerTagValue
+                - Key: wri:owner
+                  Value: !Ref OwnerTagValue
+                - !Ref AWS::NoValue
               - Key: Name
                 Value: !Sub '${AWS::StackName}- system drive'
           - ResourceType: network-interface
             Tags:
               - Key: wri:project
                 Value: !If [UseProjectTagValue, !Ref ProjectTagValue, !Ref StackNameSuffix]
+              - !If
+                - UseOwnerTagValue
+                - Key: wri:owner
+                  Value: !Ref OwnerTagValue
+                - !Ref AWS::NoValue
         NetworkInterfaces:
         - AssociatePublicIpAddress: !Ref DesktopHasPublicIpAddress
           Description: NetworkInterfaces Configuration For EFA
@@ -887,6 +928,11 @@ Resources:
           Value: !Ref 'AWS::StackName'
         - Key: wri:project
           Value: !If [UseProjectTagValue, !Ref ProjectTagValue, !Ref StackNameSuffix]
+        - !If
+          - UseOwnerTagValue
+          - Key: wri:owner
+            Value: !Ref OwnerTagValue
+          - !Ref AWS::NoValue
       UserData: !Base64 
         'Fn::Join':
           - ''

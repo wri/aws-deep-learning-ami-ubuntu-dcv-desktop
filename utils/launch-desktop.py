@@ -404,7 +404,18 @@ def get_buckets(region=None, profile=None):
     return json.loads(buckets_raw)
 
 
-def update_stack_flow(ctx, stack_name, template, region, profile, dry_run, stack_status, tag_value, is_windows):
+def build_tag_args(project_value, owner_value):
+    """Stack-level tags. CloudFormation copies these to most resources, but not to
+    EBS volumes from BlockDeviceMappings, so the templates also take them as parameters."""
+    tags = []
+    if project_value:
+        tags.append(f"Key=wri:project,Value={project_value}")
+    if owner_value:
+        tags.append(f"Key=wri:owner,Value={owner_value}")
+    return ["--tags", *tags] if tags else []
+
+
+def update_stack_flow(ctx, stack_name, template, region, profile, dry_run, stack_status, tag_value, owner_value, is_windows):
     if not stack_status:
         console.print(f"[red]❌ Stack '{stack_name}' does not exist. Cannot update.[/red]")
         return 1
@@ -453,8 +464,7 @@ def update_stack_flow(ctx, stack_name, template, region, profile, dry_run, stack
     else:
         cmd += ["--template-body", f"file://{template}"]
 
-    if tag_value:
-        cmd += ["--tags", f"Key=wri:project,Value={tag_value}"]
+    cmd += build_tag_args(tag_value, owner_value)
 
     if region:
         cmd += ["--region", region]
@@ -979,6 +989,7 @@ def confirm(prompt):
 @click.option("--driver-type", help="Driver type (driverType).")
 @click.option("--tesla-driver-version", help="Tesla driver version (teslaDriverVersion).")
 @click.option("--project-tag", help="Override value for wri:project tag (defaults to stack-name-suffix).")
+@click.option("--owner-tag", help="Value for wri:owner tag: email of the person who will use the desktop. Prompted for if not given.")
 @click.option("--update-stack", is_flag=True, help="Update an existing stack instead of creating a new one.")
 @click.option(
     "--delete-rollback/--no-delete-rollback",
@@ -1026,6 +1037,7 @@ def main(ctx,
          driver_type,
          tesla_driver_version,
          project_tag,
+         owner_tag,
          skip_desktop_install, 
          update_stack,
          delete_rollback
@@ -1080,7 +1092,8 @@ def main(ctx,
         
         # Build final stack name
         if suffix.strip():
-            stack_name = f"{base_name}-{suffix.strip()}"
+            stack_name_suffix = suffix.strip()
+            stack_name = f"{base_name}-{stack_name_suffix}"
         else:
             stack_name = base_name
         
@@ -1089,6 +1102,17 @@ def main(ctx,
         # Non-interactive mode without suffix, use base name
         stack_name = base_name
         console.print(f"[cyan]Using stack name:[/cyan] {stack_name}")
+
+    if not (owner_tag and owner_tag.strip()):
+        owner_tag = questionary.text(
+            "wri:owner tag (email of the person who will use this desktop)",
+            validate=lambda v: bool(v.strip()) or "wri:owner is required so costs can be tracked",
+        ).ask()
+        if owner_tag is None:
+            console.print("[red]Cancelled.[/red]")
+            return 1
+    owner_tag = owner_tag.strip()
+    project_tag_value = project_tag.strip() if project_tag else (stack_name_suffix.strip() if stack_name_suffix else "")
 
     is_template_url = template.startswith("https://")
     if not is_template_url and not os.path.exists(template):
@@ -1150,7 +1174,8 @@ def main(ctx,
             profile=profile,
             dry_run=dry_run,
             stack_status=stack_status,
-            tag_value=project_tag.strip() if project_tag else (stack_name_suffix.strip() if stack_name_suffix else ""),
+            tag_value=project_tag_value,
+            owner_value=owner_tag,
             is_windows=is_windows_template,
         )
 
@@ -1228,6 +1253,7 @@ def main(ctx,
     instance_role_param = resolve_param_name(param_names, "InstanceRoleName")
     instance_profile_param = resolve_param_name(param_names, "existingInstanceProfileName", "ExistingInstanceProfileName")
     project_tag_param = resolve_param_name(param_names, "ProjectTagValue")
+    owner_tag_param = resolve_param_name(param_names, "OwnerTagValue")
     ssh_public_key_param = resolve_param_name(param_names, "sshPublicKey")
     allow_ssh_param = resolve_param_name(param_names, "allowSSHport")
     template_supports_ssh_key = ssh_public_key_param is not None
@@ -1522,7 +1548,8 @@ def main(ctx,
     add_parameter(ubuntu_password_param, ubuntu_password or "")
     add_parameter(instance_role_param, instance_role_name or "")
     add_parameter(instance_profile_param, instance_profile_name or "")
-    add_parameter(project_tag_param, project_tag or "")
+    add_parameter(project_tag_param, project_tag_value)
+    add_parameter(owner_tag_param, owner_tag)
     add_parameter(ssh_public_key_param, ssh_public_key_value)
     add_parameter(allow_ssh_param, allow_ssh_value)
     add_parameter(rdp_param, allow_rdp_value)
@@ -1553,9 +1580,7 @@ def main(ctx,
     else:
         cmd += ["--template-body", f"file://{template_source}"]
 
-    if project_tag or stack_name_suffix:
-        tag_value = project_tag.strip() if project_tag else stack_name_suffix.strip()
-        cmd += ["--tags", f"Key=wri:project,Value={tag_value}"]
+    cmd += build_tag_args(project_tag_value, owner_tag)
 
     if region:
         cmd += ["--region", region]
@@ -1619,6 +1644,7 @@ def main(ctx,
         rerun += ["--user", user]
     if project_tag:
         rerun += ["--project-tag", project_tag]
+    rerun += ["--owner-tag", owner_tag]
     if instance_role_name:
         rerun += ["--instance-role-name", instance_role_name]
     if instance_profile_name:
